@@ -44,3 +44,7 @@ Lokal testen: `npm start` und danach `http://localhost:8080` aufrufen.
 ## Grenzen
 
 Die Empfehlungen beruhen auf Heuristiken (Equity gegen Pot Odds, Standard-Eröffnungsranges, Push/Fold-Näherung) und nicht auf einem GTO-Solver. ICM und spätere Setzrunden (Implied Odds) werden nur grob berücksichtigt. Die Gegner-Ranges sind Annahmen auf Basis des gewählten Spielertyps.
+
+## Außerdem in diesem Repo
+
+[Regen-Alarm Coma-ruga](regen-alarm/README.md): Push-Nachricht aufs Handy, wenn es in Coma-ruga regnet.
