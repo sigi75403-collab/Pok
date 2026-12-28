@@ -20,3 +20,4 @@ Schickt eine Push-Nachricht aufs Handy, sobald es in Coma-ruga (43880, Tarragona
 - Die Werte stammen aus einem Wettermodell, nicht von einem Sensor vor Ort. Kurze, örtliche Schauer können fehlen oder falsch gemeldet werden.
 - GitHub startet Zeitpläne oft verspätet und lässt einzelne Läufe manchmal aus.
 - In öffentlichen Repos schaltet GitHub Zeitpläne nach 60 Tagen ohne Aktivität im Repo ab. Dann unter *Actions* wieder einschalten.
+- Open-Meteo und ntfy begrenzen kostenlose Abfragen pro IP-Adresse, und GitHub-Rechner teilen sich ihre Adressen mit anderen Nutzern. Ein Lauf kann deshalb mit `HTTP 429` fehlschlagen. Der nächste Lauf versucht es erneut, die Meldung kommt dann später.
