@@ -1,0 +1,36 @@
+name: Regen-Alarm Coma-ruga
+
+on:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch: # manueller Start schickt immer eine Testnachricht
+
+permissions:
+  contents: read
+
+concurrency:
+  group: regen-alarm
+
+jobs:
+  pruefen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: regen-state.json
+          key: regen-state-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: regen-state-
+      - id: vorher
+        run: echo "hash=${{ hashFiles('regen-state.json') }}" >> "$GITHUB_OUTPUT"
+      - run: node regen-alarm/regen-alarm.js
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          OPENWEATHER_API_KEY: ${{ secrets.OPENWEATHER_API_KEY }}
+          TEST_NACHRICHT: ${{ github.event_name == 'workflow_dispatch' }}
+      - if: hashFiles('regen-state.json') != steps.vorher.outputs.hash
+        uses: actions/cache/save@v4
+        with:
+          path: regen-state.json
+          key: regen-state-${{ github.run_id }}-${{ github.run_attempt }}
