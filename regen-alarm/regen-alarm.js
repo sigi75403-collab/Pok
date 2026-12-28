@@ -13,13 +13,26 @@ function entscheide(mm, state, now) {
   return { melden, state: { lastRain: now } };
 }
 
-async function holeNiederschlag(apiUrl) {
-  const url = `${apiUrl}?latitude=${ORT.lat}&longitude=${ORT.lon}&current=precipitation`;
+async function holeJson(dienst, url) {
   const res = await fetch(url, { signal: AbortSignal.timeout(20000) });
-  if (!res.ok) throw new Error(`Wetterdienst antwortet mit HTTP ${res.status}`);
-  const mm = (await res.json()).current?.precipitation;
-  if (typeof mm !== 'number') throw new Error('Wetterdienst liefert keinen Niederschlagswert');
-  return mm;
+  if (!res.ok) throw new Error(`${dienst} antwortet mit HTTP ${res.status}`);
+  return res.json();
+}
+
+// Beide Quellen liefern { mm, text }: mm ist auf 15 Minuten bezogen, text steht in der Nachricht.
+async function openMeteo(api) {
+  const d = await holeJson('Open-Meteo', `${api}?latitude=${ORT.lat}&longitude=${ORT.lon}&current=precipitation`);
+  const mm = d.current?.precipitation;
+  if (typeof mm !== 'number') throw new Error('Open-Meteo liefert keinen Niederschlagswert');
+  return { mm, text: `${mm} mm in den letzten 15 Minuten, Open-Meteo` };
+}
+
+async function openWeather(api, key) {
+  const d = await holeJson('OpenWeatherMap', `${api}?lat=${ORT.lat}&lon=${ORT.lon}&appid=${encodeURIComponent(key)}`);
+  if (!Array.isArray(d.weather)) throw new Error('OpenWeatherMap liefert keine Wetterdaten');
+  // Bei trockenem Wetter fehlen rain und snow in der Antwort. Die Werte gelten pro Stunde.
+  const proStunde = (d.rain?.['1h'] ?? 0) + (d.snow?.['1h'] ?? 0);
+  return { mm: proStunde / 4, text: `${proStunde} mm pro Stunde, OpenWeatherMap` };
 }
 
 async function sende(server, topic, title, message) {
@@ -43,7 +56,9 @@ function ladeZustand(datei) {
 async function main(env, now = Date.now()) {
   const topic = (env.NTFY_TOPIC || '').trim();
   const server = env.NTFY_SERVER || 'https://ntfy.sh';
-  const api = env.WETTER_API || 'https://api.open-meteo.com/v1/forecast';
+  const key = (env.OPENWEATHER_API_KEY || '').trim();
+  const meteo = () => openMeteo(env.WETTER_API || 'https://api.open-meteo.com/v1/forecast');
+  const ersatz = () => openWeather(env.OPENWEATHER_API || 'https://api.openweathermap.org/data/2.5/weather', key);
   const datei = env.STATE_FILE || 'regen-state.json';
   const test = env.TEST_NACHRICHT === 'true';
 
@@ -53,20 +68,27 @@ async function main(env, now = Date.now()) {
     return;
   }
 
-  const mm = await holeNiederschlag(api);
-  console.log(`${ORT.name}: ${mm} mm in den letzten 15 Minuten`);
-
   if (test) {
-    await sende(server, topic, 'Regen-Alarm: Test', `Es funktioniert! Aktuell in ${ORT.name}: ${mm} mm Niederschlag.`);
-    console.log('Testnachricht gesendet');
+    // Beide Quellen prüfen, damit ein falscher Schlüssel nicht erst im Ernstfall auffällt.
+    const status = (abfrage) => abfrage().then((w) => w.text, (e) => `Fehler: ${e.message}`);
+    const zeilen = [await status(meteo), key ? await status(ersatz) : 'OpenWeatherMap: kein Schlüssel hinterlegt'];
+    await sende(server, topic, 'Regen-Alarm: Test', `Nachrichten kommen an. Wetterdaten:\n${zeilen.join('\n')}`);
+    console.log(`Testnachricht gesendet\n${zeilen.join('\n')}`);
     return;
   }
+
+  const { mm, text } = await meteo().catch((e) => {
+    if (!key) throw e;
+    console.log(`::warning::${e.message}, nutze OpenWeatherMap`);
+    return ersatz();
+  });
+  console.log(`${ORT.name}: ${text}`);
 
   const alt = ladeZustand(datei);
   const { melden, state } = entscheide(mm, alt, now);
   if (melden) {
     // Erst senden, dann speichern: Schlägt das Senden fehl, versucht es der nächste Lauf erneut.
-    await sende(server, topic, `Regen in ${ORT.name}`, `Es regnet gerade (${mm} mm in den letzten 15 Minuten).`);
+    await sende(server, topic, `Regen in ${ORT.name}`, `Es regnet gerade (${text}).`);
     console.log('Nachricht gesendet');
   }
   if (state !== alt) fs.writeFileSync(datei, JSON.stringify(state));

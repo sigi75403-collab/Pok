@@ -27,6 +27,7 @@ jobs:
       - run: node regen-alarm/regen-alarm.js
         env:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          OPENWEATHER_API_KEY: ${{ secrets.OPENWEATHER_API_KEY }}
           TEST_NACHRICHT: ${{ github.event_name == 'workflow_dispatch' }}
       - if: hashFiles('regen-state.json') != steps.vorher.outputs.hash
         uses: actions/cache/save@v4
